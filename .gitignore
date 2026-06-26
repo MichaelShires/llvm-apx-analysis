@@ -1,0 +1,44 @@
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+
+# --- C/C++ fuzzing & compilation artifacts ---
+fuzz_test*.c
+fuzz_test*.o
+fuzz_test*.asm
+synth_pressure.c
+jit_fuzz.js
+eval_clang.o
+eval_gcc.o
+sym_baseline.o
+sym_apx.o
+bisect_temp.o
+*.asm
+*.o
+
+# --- Fuzzing run output (large, machine-generated) ---
+failures/
+parallel_tmp/
+taint_tracking.log
+
+# --- External dependencies fetched by `make` (not vendored) ---
+third_party/csmith/
+
+# --- macOS ---
+.DS_Store
+
+# --- LLVM / Clang out-of-tree plugin build trees ---
+plugins/llvm_pass/build/
+plugins/clang_ast_mutator/build/
+plugins/llvm_pass/CMakeCache.txt
+plugins/llvm_pass/CMakeFiles/
+
+# --- macOS SwiftUI app build artifacts ---
+APXTester.app
+ApxUI/APXTesterUI
+ApxUI/*.o
+ApxUI/*.swiftmodule

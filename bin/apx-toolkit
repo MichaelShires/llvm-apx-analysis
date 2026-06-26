@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+import argparse
+import subprocess
+import sys
+import os
+
+def run_evaluator(args):
+    print(">>> Starting Hardware-Scaled M1 Max Parallel Fuzzing Pipeline...")
+    subprocess.run([sys.executable, "src/apx_fuzzer/evaluator_pool.py"])
+
+def run_bisection(args):
+    print(f">>> Running APX LLVM Introspection / Bisection on {args.source_file}")
+    if not os.path.exists(args.source_file):
+        print("File not found!")
+        return
+    subprocess.run([sys.executable, "src/apx_analyzer/bisection.py", args.source_file])
+
+def run_cfg_synth(args):
+    print(f">>> Generating Deterministic Interference CFG (K={args.k})")
+    subprocess.run([sys.executable, "src/apx_fuzzer/cfg_synth.py", str(args.k)])
+    print(f"To cross-evaluate this generated CFG, run:\n  python3 {sys.argv[0]} cross synth_pressure.c")
+
+def run_cross_eval(args):
+    print(f">>> Starting GCC vs LLVM A/B Heuristic Cross-Evaluation on {args.source_file}")
+    if not os.path.exists(args.source_file):
+        print("File not found!")
+        return
+    subprocess.run([sys.executable, "src/apx_analyzer/cross_compiler.py", args.source_file])
+
+def run_taint(args):
+    print(f">>> Starting SDE Dynamic Taint Tracker on binary: {args.binary}")
+    if not os.path.exists(args.binary):
+        print("Binary not found!")
+        return
+    subprocess.run([sys.executable, "src/apx_execution/taint_runner.py", args.binary])
+
+def run_semantic(args):
+    print(f">>> Running angr Formal Semantic Equivalence check on: {args.source_file}")
+    if not os.path.exists(args.source_file):
+        print("File not found!")
+        return
+    subprocess.run([sys.executable, "src/apx_analyzer/sym_verifier.py", args.source_file])
+
+def run_tablegen(args):
+    print(f">>> Running Z3 Theorem Solver on LLVM Tablegen file: {args.td_file}")
+    if not os.path.exists(args.td_file):
+        print("Tablegen .td file not found!")
+        return
+    subprocess.run([sys.executable, "src/apx_analyzer/tablegen_sat.py", args.td_file])
+
+def run_train_ai(args):
+    print(">>> Initializing AI MLGO Framework Proxy...")
+    import time
+    # Spin up PyTorch Server in background
+    agent = subprocess.Popen([sys.executable, "src/apx_fuzzer/ml_isel_agent.py"])
+    time.sleep(5) # PyTorch natively takes time to establish execution tensors on MacOS/M1
+    # Stream JSON execution blocks against it
+    subprocess.run([sys.executable, "src/apx_fuzzer/mock_llvm_client.py"])
+    agent.terminate()
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Advanced Compiler Fuzzing Toolkit for APX Architecture")
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    # Command: Fuzzing
+    parser_fuzz = subparsers.add_parser("fuzz", help="Run the continuous CSmith random fuzzing pipeline")
+    parser_fuzz.set_defaults(func=run_evaluator)
+
+    # Command: Bisect
+    parser_bisect = subparsers.add_parser("bisect", help="Bisect LLVM optimization misses on a failing C file")
+    parser_bisect.add_argument("source_file", help="Path to failing .c file")
+    parser_bisect.set_defaults(func=run_bisection)
+
+    # Command: Synth
+    parser_synth = subparsers.add_parser("synth", help="Synthesize highly-constrained math C bounds to stress register allocation")
+    parser_synth.add_argument("-k", type=int, default=20, help="Required simultaneous live variables/registers")
+    parser_synth.set_defaults(func=run_cfg_synth)
+
+    # Command: Cross-Eval
+    parser_cross = subparsers.add_parser("cross", help="Compare Clang vs GCC compiled heuristics on the same CFG")
+    parser_cross.add_argument("source_file", help="Path to .c source file")
+    parser_cross.set_defaults(func=run_cross_eval)
+
+    # Command: Taint
+    parser_taint = subparsers.add_parser("taint", help="Run dynamic pinpoint binary hooking/tainting via SDE/Intel PIN")
+    parser_taint.add_argument("binary", help="Path to compiled x86-64 executable")
+    parser_taint.set_defaults(func=run_taint)
+    
+    # Command: Semantic
+    semantic_parser = subparsers.add_parser("semantic", help="Run angr to assert Semantic Equivalence between baseline and APX opcodes.")
+    semantic_parser.add_argument("source_file", help="The C file to symbolically execute.")
+    semantic_parser.set_defaults(func=run_semantic)
+
+    tablegen_parser = subparsers.add_parser("tablegen", help="Run Z3 Microsoft Solver against LLVM .td hardware constraints.")
+    tablegen_parser.add_argument("td_file", help="The TableGen macro .td file.")
+    tablegen_parser.set_defaults(func=run_tablegen)
+
+    train_ai_parser = subparsers.add_parser("train-ai", help="Spin up continuous RL environment proxying LLVM MLGO data.")
+    train_ai_parser.set_defaults(func=run_train_ai)
+
+    args = parser.parse_args()
+    args.func(args)
